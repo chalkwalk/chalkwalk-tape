@@ -47,6 +47,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -724,7 +725,7 @@ namespace chalkwalk::tape
             // reel's is 0.58 -- so assuming one put the geometric mean rate at
             // 0.89 instead of 1 and quietly made every reel last longer than
             // `passesToBare` says.
-            return std::pow(ratioFor(binderAge_),
+            return std::pow(ratioFor(binderAge_.load()),
                             grainMean_ - static_cast<double>(grain_[region]));
         }
 
@@ -881,8 +882,8 @@ namespace chalkwalk::tape
         // "reconditions for replay"). Raising it makes a lightly-used reel
         // sound bad at once and lowering it undoes that -- until it is played,
         // because it also multiplies the shed rate and what has shed is gone.
-        void setBinderAge(double age) noexcept { binderAge_ = std::clamp(age, 0.0, 1.0); }
-        [[nodiscard]] double binderAge() const noexcept { return binderAge_; }
+        void setBinderAge(double age) noexcept { binderAge_.store(std::clamp(age, 0.0, 1.0)); }
+        [[nodiscard]] double binderAge() const noexcept { return binderAge_.load(); }
 
         // What the tape is like at one point along it, interpolated in SPACE
         // between region centres.
@@ -1359,7 +1360,7 @@ namespace chalkwalk::tape
         [[nodiscard]] double floorFromDepth(double scale) const noexcept
         {
             return std::clamp(1.0 - constants_.hydrolysisDepth * scale
-                                  * std::pow(binderAge_,
+                                  * std::pow(binderAge_.load(),
                                              constants_.hydrolysisDepthPower),
                               constants_.coatingFloor, 1.0);
         }
@@ -1388,7 +1389,7 @@ namespace chalkwalk::tape
                                            double newSpacing,
                                            double newThickness) const noexcept
         {
-            return spacingMetres(s, newSpacing, newThickness, binderAge_);
+            return spacingMetres(s, newSpacing, newThickness, binderAge_.load());
         }
 
         // Friction, as a multiplier on scrape flutter (SOURCES section 19 and
@@ -1419,7 +1420,7 @@ namespace chalkwalk::tape
                 ? std::clamp((s.intact - floor) / (1.0 - floor), 0.0, 1.0) : 0.0;
             const double worn = 1.0 - s.coating * s.intact;
             return 1.0 + (constants_.dryFriction - 1.0) * (1.0 - s.lubricant)
-                       + (constants_.dryFriction - 1.0) * binderAge_ * layer
+                       + (constants_.dryFriction - 1.0) * binderAge_.load() * layer
                        + (constants_.roughFriction - 1.0) * worn;
         }
 
@@ -1467,7 +1468,7 @@ namespace chalkwalk::tape
             // The rate a region sees is its own condition times the reel's.
             // Nothing here reads the MACHINE's age: hydrolysis belongs to the
             // tape, and wear is caused by passes and scaled by condition.
-            const double binderFactor = std::pow(constants_.binderCollapse, binderAge_);
+            const double binderFactor = std::pow(constants_.binderCollapse, binderAge_.load());
             const double worn = 1.0 + constants_.wornSheds * (1.0 - c);
             const double dry = 1.0 + (constants_.dryFriction - 1.0) * (1.0 - l);
 
@@ -1562,7 +1563,7 @@ namespace chalkwalk::tape
             // untouched. Getting that wrong switched the feedback off for new
             // tape and halved the number of regions that ever flaked.
             const double left = above > 0.0
-                ? std::pow(std::clamp(1.0 - binderAge_, 0.0, 1.0),
+                ? std::pow(std::clamp(1.0 - binderAge_.load(), 0.0, 1.0),
                            constants_.spallBinderPower)
                 : 1.0;
             const double remaining = above > 0.0
@@ -1822,7 +1823,22 @@ namespace chalkwalk::tape
         // coating it produces is the thing that has to survive a save.
         std::vector<float> fatigue_;
         double lengthMetres_ = 0.0;
-        double binderAge_ = 0.0;
+        // THE ONE FIELD ANOTHER THREAD READS while the audio thread writes it:
+        // a host's filter-design thread asks for the binder's age to decide
+        // whether a redesign is due. One relaxed atomic, so the read is defined
+        // without a lock; nothing orders against it, and nothing needs to.
+        // Copyable like the rest of the map.
+        struct RelaxedDouble
+        {
+            std::atomic<double> value { 0.0 };
+            RelaxedDouble() noexcept = default;
+            RelaxedDouble(const RelaxedDouble& o) noexcept : value(o.load()) {}
+            RelaxedDouble& operator=(const RelaxedDouble& o) noexcept { store(o.load()); return *this; }
+            RelaxedDouble& operator=(double v) noexcept { store(v); return *this; }
+            [[nodiscard]] double load() const noexcept { return value.load(std::memory_order_relaxed); }
+            void store(double v) noexcept { value.store(v, std::memory_order_relaxed); }
+        };
+        RelaxedDouble binderAge_;
 
         // What the HEAD is adding to friction this pass. One, a clean head,
         // until a caller says otherwise; see `pass`.
