@@ -787,6 +787,17 @@ namespace chalkwalk::tape
             return acc / static_cast<double>(coating_.size());
         }
 
+        // WHAT `meanCoating` WAS WHEN THE REEL WAS NEW. The grain only ever
+        // thins, so a fresh reel's mean is below one, and a machine lined up on
+        // its tape is lined up on that. Divide by this to ask how WORN a reel
+        // is; read `meanCoating` itself to ask how thick it is.
+        [[nodiscard]] double freshMeanCoating() const noexcept
+        {
+            if (grain_.empty())
+                return 1.0;
+            return 1.0 - constants_.grainDepth * (1.0 - grainMean_);
+        }
+
         // AND HOW MUCH OF THE AREA IS STILL THERE, which is the other half of
         // what the head reads and the half that says how much material the reel
         // has SHED. `TapeDeck` differences it to drive head contamination:

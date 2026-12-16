@@ -116,6 +116,7 @@ namespace chalkwalk::tape
                 for (const auto& e : entries_)
                     if (e.first == key)
                         return e.second;      // somebody else won the race
+                ++misses_;
                 entries_.emplace_front(key, made);
                 while (entries_.size() > kCapacity)
                     entries_.pop_back();
@@ -135,7 +136,17 @@ namespace chalkwalk::tape
             return entries_.size();
         }
 
+        // How many designs have been made and kept. A caller that repeats
+        // itself must not move this, which is how a test asserts that a cache
+        // is HITTING without timing anything.
+        [[nodiscard]] std::size_t misses() const
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            return misses_;
+        }
+
     private:
+        std::size_t misses_ = 0;
         mutable std::mutex mutex_;
         std::list<std::pair<DesignKeyHead, Value>> entries_;
     };

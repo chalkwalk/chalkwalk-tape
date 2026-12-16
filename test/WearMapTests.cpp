@@ -7,6 +7,7 @@
 // and the same tape reading the same in either direction at any speed. A test
 // that pinned a level here would be pinning a number nobody published.
 
+#include <chalkwalk/tape/DesignCache.h>
 #include <chalkwalk/tape/WearMap.h>
 #include <chalkwalk/tape/LossEffects.h>
 #include "MachineFixtures.h"
@@ -59,6 +60,44 @@ TEST_CASE("fresh stock is fresh everywhere", "[wear]")
         REQUIRE(map.at(x).coating == Approx(1.0));
         REQUIRE(map.at(x).lubricant == Approx(1.0));
     }
+}
+
+TEST_CASE("what a grained reel was when new does not move as it wears", "[wear]")
+{
+    // The denominator of "how worn is it": the mean of the grain it came with,
+    // below one because a grain only thins, and fixed for the reel's life.
+    for (const std::uint64_t seed : { 1ull, 7ull, 99ull })
+    {
+        tape::WearMap map;
+        map.prepare(kReelMetres, {}, false, seed);
+        const double fresh = map.freshMeanCoating();
+        INFO("seed " << seed << " fresh mean " << fresh);
+        CHECK(fresh < 0.99);
+        CHECK(fresh > 1.0 - tape::WearConstants{}.grainDepth);
+        CHECK(map.meanCoating() == Approx(fresh).margin(1.0e-6));
+        playThrough(map, 200);
+        CHECK(map.meanCoating() < fresh);
+        CHECK(map.freshMeanCoating() == fresh);
+    }
+    // An even tape has nothing to line up on.
+    CHECK(freshReel().freshMeanCoating() == 1.0);
+    CHECK(tape::WearMap{}.freshMeanCoating() == 1.0);
+}
+
+TEST_CASE("the design cache counts what it had to make", "[wear]")
+{
+    tape::DesignCache<int> cache;
+    int made = 0;
+    tape::DesignKeyHead a, b;
+    b.tapeSpeedMps = 0.38;
+    const auto get = [&](const tape::DesignKeyHead& key) { return cache.get(key, [&] { return ++made; }); };
+    CHECK(get(a) == 1);
+    CHECK(get(a) == 1);
+    CHECK(cache.misses() == 1);
+    CHECK(get(b) == 2);
+    CHECK(get(a) == 1);
+    CHECK(cache.misses() == 2);
+    CHECK(made == 2);
 }
 
 TEST_CASE("a reel is consumed by playing it, and the quoted lifetime closes", "[wear]")
