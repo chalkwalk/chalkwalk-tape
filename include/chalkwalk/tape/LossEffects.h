@@ -608,19 +608,20 @@ namespace chalkwalk::tape
     // before it is stored, so it is baked into the take -- unlike every loss
     // above it, which is applied on the way out and stores nothing.
     //
-    // THE LENGTH IS CALIBRATED, NOT GUESSED, which is the whole reason this was
-    // worth waiting for a source. Westmijze reports Muckenhirn's measurement:
-    // a 20 um record gap loses 19 dB at a 25 um wavelength. Solving
-    // `sinc(pi L / lambda) = 10^(-19/20)` gives L = 22.4 um, so
+    // THE LENGTH IS CALIBRATED ON A BIASED TAPE. TDK's SA sheet gives 10 kHz
+    // saturation 11.5 dB under 315 Hz MOL at 1 7/8 ips on a deck with a 4 um
+    // record gap, and a recording zone of 0.58 gaps (widened by the signal, as
+    // the record chain does) reproduces it.
     //
-    //     the recording zone is 1.12 times the record gap
+    // IT WAS 1.12 GAPS UNTIL 2026-12-16, from Westmijze's report of Muckenhirn:
+    // 19 dB lost at 25 um from a 20 um gap, a field plotted with an 8 um wire
+    // before the bias practice this models. At 4 um that put the zone's null at
+    // 10.6 kHz on a cassette, where real decks go on to 20.
     //
-    // which is physically what one would hope for -- the zone reaches a little
-    // past the gap because the field fringes -- and is a measurement rather
-    // than a taste. ONE POINT CALIBRATES ONE PARAMETER AND NOT A SHAPE: the
-    // sin(x)/x form comes from Westmijze's description of the mechanism, and a
-    // single measured value cannot confirm it.
-    inline constexpr double kRecordingZonePerGap = 1.122;
+    // ONE POINT CALIBRATES ONE PARAMETER AND NOT A SHAPE: the sin(x)/x is from
+    // Westmijze's description of the mechanism, and a single figure cannot
+    // confirm it.
+    inline constexpr double kRecordingZonePerGap = 0.58;
 
     [[nodiscard]] inline double recordingZoneMetres(const HeadGeometry& recordHead) noexcept
     {

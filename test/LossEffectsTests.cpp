@@ -13,6 +13,7 @@
 
 #include <chalkwalk/tape/LossEffects.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 #include <chalkwalk/dsp/Pi.h>
@@ -224,4 +225,22 @@ TEST_CASE("playback response falls with frequency at a fixed speed", "[tape][los
     const double fast = tape::playbackResponse(10000.0, 0.38, head);
     // A faster tape means a longer recorded wavelength, so less of every loss.
     REQUIRE(fast > slow);
+}
+
+TEST_CASE("the recording zone stays shorter than a cassette's treble", "[tape][loss]")
+{
+    // Calibrated on TDK SA: a 4 um record gap at 1 7/8 ips. Its length was 1.12
+    // gaps until 2026-12-16, whose null fell at 10.6 kHz, on decks that go to 20.
+    tape::HeadGeometry head;
+    head.gapLengthMetres = 4.0e-6;
+    CHECK(tape::recordingZoneMetres(head) == Approx(2.32e-6).epsilon(0.001));
+    CHECK(tape::recordingResponse(315.0, 0.0476, head) > 0.999);
+    const double top = 20.0 * std::log10(tape::recordingResponse(10000.0, 0.0476, head));
+    INFO("10 kHz loses " << top << " dB in the zone");
+    CHECK(top == Approx(-3.7).margin(0.2));
+    // No null anywhere in the band.
+    double least = 1.0;
+    for (double hz = 100.0; hz <= 18000.0; hz += 100.0)
+        least = std::min(least, tape::recordingResponse(hz, 0.0476, head));
+    CHECK(least > 0.1);
 }
