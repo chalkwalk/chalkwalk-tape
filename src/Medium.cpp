@@ -146,7 +146,7 @@ namespace chalkwalk::tape
         if (! bound() || sub < 0 || sub >= cfg_.numSubTracks) return;
 
         const std::int64_t target = std::min(upTo, reelLength());
-        std::int64_t& mark = used_[static_cast<std::size_t>(sub)];
+        auto& mark = used_[static_cast<std::size_t>(sub)];
         if (target <= mark) return;
 
         // ---- ZERO ONLY WHAT IS RESIDENT ----
@@ -164,7 +164,7 @@ namespace chalkwalk::tape
         // (`setWindow`).
         const std::int64_t origin = windowOrigin_;
         const std::int64_t end = origin + static_cast<std::int64_t>(cfg_.capacitySamples);
-        const std::int64_t from = std::max(mark, origin);
+        const std::int64_t from = std::max(std::int64_t(mark), origin);
         const std::int64_t to = std::min(target, end);
         if (to > from)
         {
@@ -181,7 +181,7 @@ namespace chalkwalk::tape
     {
         if (! bound() || sub < 0 || sub >= cfg_.numSubTracks) return;
         const std::int64_t target = std::min(upTo, reelLength());
-        std::int64_t& mark = used_[static_cast<std::size_t>(sub)];
+        auto& mark = used_[static_cast<std::size_t>(sub)];
         if (target > mark) mark = target;
     }
 

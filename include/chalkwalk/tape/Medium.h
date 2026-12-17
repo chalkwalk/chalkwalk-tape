@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -315,7 +316,7 @@ namespace chalkwalk::tape
         // nobody should meet by accident.
         [[nodiscard]] std::int64_t used(int sub) const noexcept
         {
-            return (sub >= 0 && sub < static_cast<int>(used_.size())) ? used_[static_cast<std::size_t>(sub)] : 0;
+            return (sub >= 0 && sub < static_cast<int>(used_.size())) ? std::int64_t(used_[static_cast<std::size_t>(sub)]) : std::int64_t{ 0 };
         }
 
         // Raise the high-water mark to `upTo` samples, zeroing the storage the
@@ -465,7 +466,25 @@ namespace chalkwalk::tape
         Config cfg_{};
         std::vector<Store> planes_;
         // Per sub-track high-water, in samples, IN THE REEL'S COORDINATES.
-        std::vector<std::int64_t> used_;
+        //
+        // ATOMIC, because a host saves from one thread while another records:
+        // the mark is read there and must be a whole number. Relaxed, so it costs
+        // what a plain one does; nothing is ordered by it.
+        struct Mark
+        {
+            std::atomic<std::int64_t> at{ 0 };
+            Mark() = default;
+            Mark(std::int64_t v) noexcept : at(v) {}
+            Mark(const Mark& o) noexcept : at(std::int64_t(o)) {}
+            Mark& operator=(const Mark& o) noexcept { return *this = std::int64_t(o); }
+            Mark& operator=(std::int64_t v) noexcept
+            {
+                at.store(v, std::memory_order_relaxed);
+                return *this;
+            }
+            operator std::int64_t() const noexcept { return at.load(std::memory_order_relaxed); }
+        };
+        std::vector<Mark> used_;
         // Which reel index the first stored sample holds. Always 0 on a medium
         // whose storage is the whole reel, which is every unwindowed one.
         std::int64_t windowOrigin_ = 0;
